@@ -1,30 +1,235 @@
-
 import React, { useEffect, useState } from 'react';
-import { Routes, Route, Link, useNavigate } from 'react-router-dom';
+import {
+  Routes,
+  Route,
+  Link,
+  useNavigate,
+  Navigate,
+} from 'react-router-dom';
 
 /* =========================
-   SHARED TENDER FILE HELPERS
+   API CONFIGURATION
 ========================= */
+
+const API_URL = '/api/dispatches';
+const AUTH_URL = '/api/auth';
+
+const TOKEN_KEY = 'truckplan-token';
+const USER_KEY = 'truckplan-user';
 
 const MAX_TENDER_SIZE = 10 * 1024 * 1024;
 const ALLOWED_TENDER_EXTENSIONS = /\.(pdf|doc|docx|jpg|jpeg|png)$/i;
 
-function viewTenderFile(file) {
-  if (!(file instanceof File)) {
-    alert('This tender file is not available in the current browser session.');
+/* =========================
+   AUTH HELPERS
+========================= */
+
+function getToken() {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+function saveAuth(authData) {
+  localStorage.setItem(TOKEN_KEY, authData.token);
+
+  const user = {
+    id: authData.id,
+    fullName: authData.fullName,
+    email: authData.email,
+    role: authData.role,
+  };
+
+  localStorage.setItem(USER_KEY, JSON.stringify(user));
+
+  return user;
+}
+
+function clearAuth() {
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(USER_KEY);
+}
+
+function getSavedUser() {
+  try {
+    const user = localStorage.getItem(USER_KEY);
+    return user ? JSON.parse(user) : null;
+  } catch {
+    return null;
+  }
+}
+
+/* =========================
+   API HELPER
+========================= */
+
+async function apiRequest(url, options = {}) {
+  const isFormData = options.body instanceof FormData;
+  const headers = { ...options.headers };
+
+  if (!isFormData && options.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+
+  const token = getToken();
+
+  // Automatically attach JWT to protected API requests.
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const response = await fetch(url, {
+    ...options,
+    headers,
+  });
+
+  if (!response.ok) {
+    const message = await response.text();
+
+    let errorMessage = message;
+
+    try {
+      const parsed = JSON.parse(message);
+      errorMessage =
+        parsed.message ||
+        parsed.error ||
+        message;
+    } catch {
+      // Keep original response text.
+    }
+
+    if (response.status === 401 || response.status === 403) {
+      throw new Error(
+        `Authentication failed (${response.status}). Please log in again.`
+      );
+    }
+
+    throw new Error(
+      errorMessage || `Request failed: ${response.status}`
+    );
+  }
+
+  if (response.status === 204) {
+    return null;
+  }
+
+  const contentType = response.headers.get('content-type') || '';
+
+  if (contentType.includes('application/json')) {
+    return response.json();
+  }
+
+  return response.text();
+}
+
+/* =========================
+   AUTHENTICATED TENDER VIEW
+========================= */
+
+async function viewTenderFile(shipment) {
+  if (shipment instanceof File) {
+    const localUrl = URL.createObjectURL(shipment);
+    const newWindow = window.open(localUrl, '_blank');
+
+    if (!newWindow) {
+      URL.revokeObjectURL(localUrl);
+      alert('Please allow pop-ups to view the tender document.');
+      return;
+    }
+
+    setTimeout(() => URL.revokeObjectURL(localUrl), 60000);
     return;
   }
 
-  const fileUrl = URL.createObjectURL(file);
-  const newWindow = window.open(fileUrl, '_blank');
-
-  if (!newWindow) {
-    URL.revokeObjectURL(fileUrl);
-    alert('Please allow pop-ups to view the tender document.');
+  if (shipment?.tenderFileObject instanceof File) {
+    viewTenderFile(shipment.tenderFileObject);
     return;
   }
 
-  window.setTimeout(() => URL.revokeObjectURL(fileUrl), 60000);
+  if (!shipment?.dbId) {
+    alert('Please save the dispatch before viewing its tender.');
+    return;
+  }
+
+  try {
+    // window.open() cannot attach an Authorization header.
+    // Fetch the protected file using JWT, then open its blob URL.
+    const token = getToken();
+
+    const response = await fetch(
+      `${API_URL}/${shipment.dbId}/tender`,
+      {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error(
+        response.status === 403
+          ? 'Your session is invalid. Please log in again.'
+          : 'Unable to open the tender document.'
+      );
+    }
+
+    const blob = await response.blob();
+    const blobUrl = URL.createObjectURL(blob);
+    const newWindow = window.open(blobUrl, '_blank');
+
+    if (!newWindow) {
+      URL.revokeObjectURL(blobUrl);
+      alert('Please allow pop-ups to view the tender document.');
+      return;
+    }
+
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+  } catch (error) {
+    alert(error.message);
+  }
+}
+
+/* =========================
+   DISPATCH MAPPING
+========================= */
+
+function mapApiDispatch(dispatch) {
+  const status = (dispatch.status || 'PENDING')
+    .toLowerCase()
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+
+  return {
+    dbId: dispatch.id,
+    id: dispatch.loadNumber || `LD-${dispatch.id}`,
+    route:
+      dispatch.route ||
+      `${dispatch.origin || ''} → ${dispatch.destination || ''}`,
+    driver: dispatch.driverName || '',
+    truck: dispatch.truckNumber || '',
+    status,
+    date: dispatch.dispatchDate || '',
+    tenderFile: dispatch.tenderFileName || '',
+    tenderFilePath: dispatch.tenderFilePath || '',
+    tenderFileObject: null,
+  };
+}
+
+function mapToApiDispatch(shipment) {
+  const routeParts = (shipment.route || '')
+    .split('→')
+    .map((part) => part.trim());
+
+  return {
+    loadNumber: shipment.id,
+    customerName: 'TruckPlan Customer',
+    origin: routeParts[0] || shipment.route,
+    destination: routeParts[1] || 'Not specified',
+    route: shipment.route,
+    driverName: shipment.driver,
+    truckNumber: shipment.truck,
+    status: (shipment.status || 'Pending').toUpperCase(),
+    dispatchDate: shipment.date || null,
+    tenderFileName: shipment.tenderFile || null,
+    tenderFilePath: null,
+  };
 }
 
 function formatFileSize(size = 0) {
@@ -36,41 +241,50 @@ function formatFileSize(size = 0) {
 }
 
 /* =========================
-   LANDING PAGE
+   LANDING PAGE DATA
 ========================= */
 
 const features = [
   {
     icon: '↗',
     title: 'Smart Dispatching',
-    description: 'Plan loads, assign drivers, and manage dispatch operations from one centralized workspace.',
+    description:
+      'Plan loads, assign drivers, and manage dispatch operations from one centralized workspace.',
   },
   {
     icon: '◎',
     title: 'Real-Time Tracking',
-    description: 'Monitor vehicle movement and shipment progress with up-to-date visibility.',
+    description:
+      'Monitor vehicle movement and shipment progress with up-to-date visibility.',
   },
   {
     icon: '▤',
     title: 'Fleet Management',
-    description: 'Manage vehicles, drivers, availability, and fleet readiness in one place.',
+    description:
+      'Manage vehicles, drivers, availability, and fleet readiness in one place.',
   },
   {
     icon: '◷',
     title: 'Operational Insights',
-    description: 'Understand operations with reports, performance indicators, and activity history.',
+    description:
+      'Understand operations with reports, performance indicators, and activity history.',
   },
 ];
 
+/* =========================
+   NAVBAR
+========================= */
+
 function Navbar({ theme, toggleTheme }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const token = getToken();
 
   return (
     <header className="navbar">
-      <a href="#home" className="brand" onClick={() => setMenuOpen(false)}>
+      <Link to="/" className="brand" onClick={() => setMenuOpen(false)}>
         <span className="brand-mark">T</span>
         <span>Truck<span>Plan</span></span>
-      </a>
+      </Link>
 
       <button
         className="menu-toggle"
@@ -95,21 +309,34 @@ function Navbar({ theme, toggleTheme }) {
           className="theme-toggle"
           onClick={toggleTheme}
           aria-label="Toggle color theme"
-         title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
         >
           {theme === 'dark' ? '☀' : '☾'}
         </button>
-        <Link to="/login" className="login-link">
-          Log in
-        </Link>
-        <Link to="/register" className="button button-small">
-          Register
-        </Link>
-        <a href="#contact" className="button button-small">Book a Demo ↗</a>
+
+        {token ? (
+          <Link to="/dashboard" className="login-link">
+            My Dashboard
+          </Link>
+        ) : (
+          <>
+            <Link to="/login" className="login-link">Log in</Link>
+            <Link to="/register" className="button button-small">
+              Register
+            </Link>
+          </>
+        )}
+
+        <a href="#contact" className="button button-small">
+          Book a Demo ↗
+        </a>
       </div>
     </header>
   );
 }
+
+/* =========================
+   LANDING DASHBOARD PREVIEW
+========================= */
 
 function DashboardPreview() {
   return (
@@ -144,11 +371,13 @@ function DashboardPreview() {
               <strong>128</strong>
               <small>↑ 12% this week</small>
             </div>
+
             <div className="stat-card">
               <span>Available Trucks</span>
               <strong>42</strong>
               <small>Out of 56 vehicles</small>
             </div>
+
             <div className="stat-card">
               <span>On-Time Delivery</span>
               <strong>96.8%</strong>
@@ -160,14 +389,17 @@ function DashboardPreview() {
             <div className="card-heading">
               <strong>Recent dispatches</strong>
             </div>
+
             <div className="dispatch-row">
               <strong>Toronto → Chicago</strong>
               <span className="status-badge in-transit">In transit</span>
             </div>
+
             <div className="dispatch-row">
               <strong>Montreal → New York</strong>
               <span className="status-badge delivered">Delivered</span>
             </div>
+
             <div className="dispatch-row">
               <strong>Ottawa → Detroit</strong>
               <span className="status-badge pending">Pending</span>
@@ -178,6 +410,10 @@ function DashboardPreview() {
     </div>
   );
 }
+
+/* =========================
+   HOME PAGE
+========================= */
 
 function Home() {
   return (
@@ -203,7 +439,10 @@ function Home() {
           </p>
 
           <div className="hero-buttons">
-            <a href="/dashboard" className="button">Get started ↗</a>
+            <Link to="/dashboard" className="button">
+              Get started ↗
+            </Link>
+
             <a href="#platform" className="button button-outline">
               Explore platform →
             </a>
@@ -229,11 +468,13 @@ function Home() {
 
       <section className="intro-section" id="about">
         <div className="section-label">ONE PLATFORM. MORE CONTROL.</div>
+
         <div className="intro-grid">
           <h2>
             Logistics moves fast.<br />
             <span>Your operations should too.</span>
           </h2>
+
           <p>
             TruckPlan brings dispatch operations, fleet information, and
             shipment activity together in one place.
@@ -243,8 +484,12 @@ function Home() {
 
       <section className="features-section" id="features">
         <div className="section-label">THE TRUCKPLAN PLATFORM</div>
+
         <div className="section-heading">
-          <h2>Everything connected.<br /><span>Nothing overlooked.</span></h2>
+          <h2>
+            Everything connected.<br />
+            <span>Nothing overlooked.</span>
+          </h2>
         </div>
 
         <div className="feature-grid">
@@ -262,19 +507,24 @@ function Home() {
       <section className="cta-section" id="contact">
         <div>
           <div className="section-label">READY TO MOVE FORWARD?</div>
-          <h2>Take control of<br /><span>every mile.</span></h2>
+          <h2>
+            Take control of<br />
+            <span>every mile.</span>
+          </h2>
           <p>Let's build a smarter way to manage transportation.</p>
         </div>
+
         <a href="mailto:hello@truckplan.com" className="button cta-button">
           Talk to our team ↗
         </a>
       </section>
 
       <footer className="footer">
-        <a href="#home" className="brand">
+        <Link to="/" className="brand">
           <span className="brand-mark">T</span>
           <span>Truck<span>Plan</span></span>
-        </a>
+        </Link>
+
         <p>Transportation, under control.</p>
         <span>© 2026 TruckPlan. All rights reserved.</span>
       </footer>
@@ -282,10 +532,8 @@ function Home() {
   );
 }
 
-
-
 /* =========================
-   LOGIN AND REGISTER PAGES
+   AUTHENTICATION LAYOUT
 ========================= */
 
 function AuthLayout({ children, title, subtitle }) {
@@ -299,13 +547,15 @@ function AuthLayout({ children, title, subtitle }) {
 
         <div className="auth-message">
           <span className="auth-tag">TRANSPORTATION MANAGEMENT</span>
+
           <h1>
             Every move.<br />
             <span>One command.</span>
           </h1>
+
           <p>
-            Manage dispatches, connect your fleet, and keep
-            every delivery moving forward with TruckPlan.
+            Manage dispatches, connect your fleet, and keep every delivery
+            moving forward with TruckPlan.
           </p>
         </div>
 
@@ -346,6 +596,7 @@ function LoginPage() {
 
   const [error, setError] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
 
   function handleChange(e) {
     setFormData({
@@ -356,17 +607,37 @@ function LoginPage() {
     setError('');
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
+    setError('');
 
     if (!formData.email || !formData.password) {
       setError('Please enter your email and password.');
       return;
     }
 
-    // Frontend demonstration only.
-    // Connect this form to your backend authentication API later.
-    navigate('/dashboard');
+    setLoading(true);
+
+    try {
+      const response = await apiRequest(`${AUTH_URL}/login`, {
+        method: 'POST',
+        body: JSON.stringify({
+          email: formData.email.trim(),
+          password: formData.password,
+        }),
+      });
+
+      if (!response?.token) {
+        throw new Error('The server did not return an authentication token.');
+      }
+
+      saveAuth(response);
+      navigate('/dashboard', { replace: true });
+    } catch (error) {
+      setError(error.message || 'Login failed. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -409,7 +680,6 @@ function LoginPage() {
               type="button"
               className="password-toggle"
               onClick={() => setShowPassword(!showPassword)}
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
             >
               {showPassword ? 'Hide' : 'Show'}
             </button>
@@ -418,14 +688,17 @@ function LoginPage() {
 
         {error && <p className="auth-error">{error}</p>}
 
-        <button type="submit" className="auth-submit">
-          Log in to TruckPlan →
+        <button
+          type="submit"
+          className="auth-submit"
+          disabled={loading}
+        >
+          {loading ? 'Logging in...' : 'Log in to TruckPlan →'}
         </button>
       </form>
 
       <div className="auth-switch">
-        Don't have an account?{' '}
-        <Link to="/register">Create an account</Link>
+        Don't have an account? <Link to="/register">Create an account</Link>
       </div>
     </AuthLayout>
   );
@@ -446,9 +719,9 @@ function RegisterPage() {
   });
 
   const [error, setError] = useState('');
-
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
 
   function handleChange(e) {
     setFormData({
@@ -459,8 +732,9 @@ function RegisterPage() {
     setError('');
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
+    setError('');
 
     if (formData.password.length < 8) {
       setError('Password must contain at least 8 characters.');
@@ -472,13 +746,29 @@ function RegisterPage() {
       return;
     }
 
-    // Frontend demonstration only.
-    // Account creation will be connected to the backend API later.
-    alert(
-      'Registration form validated. Backend integration is required to create your account.'
-    );
+    setLoading(true);
 
-    navigate('/login');
+    try {
+      const response = await apiRequest(`${AUTH_URL}/register`, {
+        method: 'POST',
+        body: JSON.stringify({
+          fullName: formData.name.trim(),
+          email: formData.email.trim(),
+          password: formData.password,
+        }),
+      });
+
+      if (!response?.token) {
+        throw new Error('Registration succeeded but no login token was returned.');
+      }
+
+      saveAuth(response);
+      navigate('/dashboard', { replace: true });
+    } catch (error) {
+      setError(error.message || 'Registration failed. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -537,7 +827,6 @@ function RegisterPage() {
               type="button"
               className="password-toggle"
               onClick={() => setShowPassword(!showPassword)}
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
             >
               {showPassword ? 'Hide' : 'Show'}
             </button>
@@ -567,11 +856,6 @@ function RegisterPage() {
               onClick={() =>
                 setShowConfirmPassword(!showConfirmPassword)
               }
-              aria-label={
-                showConfirmPassword
-                  ? 'Hide confirm password'
-                  : 'Show confirm password'
-              }
             >
               {showConfirmPassword ? 'Hide' : 'Show'}
             </button>
@@ -580,74 +864,104 @@ function RegisterPage() {
 
         {error && <p className="auth-error">{error}</p>}
 
-        <button type="submit" className="auth-submit">
-          Create account →
+        <button
+          type="submit"
+          className="auth-submit"
+          disabled={loading}
+        >
+          {loading ? 'Creating account...' : 'Create account →'}
         </button>
       </form>
 
       <div className="auth-switch">
-        Already have an account?{' '}
-        <Link to="/login">Log in</Link>
+        Already have an account? <Link to="/login">Log in</Link>
       </div>
     </AuthLayout>
   );
 }
 
 /* =========================
-   DASHBOARD
+   DASHBOARD PAGE
 ========================= */
 
 function DashboardPage({ theme, toggleTheme }) {
+  const navigate = useNavigate();
+
   const [activeTab, setActiveTab] = useState('Overview');
   const [search, setSearch] = useState('');
+
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [editingShipment, setEditingShipment] = useState(null);
-
-  // New state for delete confirmation
   const [shipmentToDelete, setShipmentToDelete] = useState(null);
 
-  const [shipments, setShipments] = useState([
-    {
-      id: 'LD-1001',
-      route: 'Toronto → Chicago',
-      driver: 'James Wilson',
-      truck: 'TRK-204',
-      status: 'In Transit',
-      date: '2026-12-03',
-      tenderFile: null,
-      tenderFileObject: null,
-    },
-    {
-      id: 'LD-1002',
-      route: 'Montreal → New York',
-      driver: 'Michael Brown',
-      truck: 'TRK-118',
-      status: 'Delivered',
-      date: '2026-12-03',
-      tenderFile: null,
-      tenderFileObject: null,
-    },
-    {
-      id: 'LD-1003',
-      route: 'Ottawa → Detroit',
-      driver: 'Robert Smith',
-      truck: 'TRK-092',
-      status: 'Pending',
-      date: '2026-12-04',
-      tenderFile: null,
-      tenderFileObject: null,
-    },
-    {
-      id: 'LD-1004',
-      route: 'Vancouver → Calgary',
-      driver: 'David Miller',
-      truck: 'TRK-301',
-      status: 'In Transit',
-      date: '2026-12-04',
-      tenderFile: null,
-      tenderFileObject: null,
-    },
-  ]);
+  const [shipments, setShipments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [apiError, setApiError] = useState('');
+
+  const [profile, setProfile] = useState(getSavedUser());
+
+  /* =========================
+     LOAD USER PROFILE
+  ========================= */
+
+  async function loadProfile() {
+    try {
+      const user = await apiRequest(`${AUTH_URL}/profile`);
+
+      setProfile(user);
+      localStorage.setItem(USER_KEY, JSON.stringify(user));
+    } catch (error) {
+      console.error('Unable to load profile:', error);
+
+      clearAuth();
+      navigate('/login', { replace: true });
+    }
+  }
+
+  /* =========================
+     LOAD DISPATCHES
+  ========================= */
+
+  async function loadShipments() {
+    setLoading(true);
+    setApiError('');
+
+    try {
+      const data = await apiRequest(API_URL);
+
+      setShipments(
+        Array.isArray(data) ? data.map(mapApiDispatch) : []
+      );
+    } catch (error) {
+      console.error('Unable to load dispatches:', error);
+      setApiError(error.message || 'Unable to load dispatches.');
+
+      if (
+        error.message.includes('Authentication failed')
+      ) {
+        clearAuth();
+        navigate('/login', { replace: true });
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!getToken()) {
+      navigate('/login', { replace: true });
+      return;
+    }
+
+    loadProfile();
+    loadShipments();
+  }, []);
+
+  /* =========================
+     NAVIGATION
+  ========================= */
 
   const navigation = [
     { name: 'Overview', icon: '▦' },
@@ -664,6 +978,19 @@ function DashboardPage({ theme, toggleTheme }) {
       .includes(search.toLowerCase())
   );
 
+  /* =========================
+     LOGOUT
+  ========================= */
+
+  function handleLogout() {
+    clearAuth();
+    navigate('/login', { replace: true });
+  }
+
+  /* =========================
+     CREATE / EDIT MODAL
+  ========================= */
+
   function openCreateForm() {
     setEditingShipment(null);
     setShowCreateForm(true);
@@ -674,58 +1001,148 @@ function DashboardPage({ theme, toggleTheme }) {
     setShowCreateForm(true);
   }
 
-  function saveShipment(updatedShipment) {
-    setShipments((previous) => {
-      const exists = previous.some(
-        (shipment) => shipment.id === updatedShipment.id
-      );
+  /* =========================
+     CREATE OR UPDATE DISPATCH
+  ========================= */
 
-      if (exists) {
-        return previous.map((shipment) =>
-          shipment.id === updatedShipment.id ? updatedShipment : shipment
+  async function saveShipment(updatedShipment) {
+    setSaving(true);
+    setApiError('');
+
+    try {
+      const payload = mapToApiDispatch(updatedShipment);
+
+      let savedDispatch;
+
+      if (updatedShipment.dbId) {
+        savedDispatch = await apiRequest(
+          `${API_URL}/${updatedShipment.dbId}`,
+          {
+            method: 'PUT',
+            body: JSON.stringify(payload),
+          }
+        );
+      } else {
+        savedDispatch = await apiRequest(API_URL, {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+      }
+
+      if (!savedDispatch?.id) {
+        throw new Error('The server did not return a valid dispatch.');
+      }
+
+      if (updatedShipment.tenderFileObject instanceof File) {
+        const formData = new FormData();
+        formData.append('file', updatedShipment.tenderFileObject);
+
+        savedDispatch = await apiRequest(
+          `${API_URL}/${savedDispatch.id}/tender`,
+          {
+            method: 'POST',
+            body: formData,
+          }
+        );
+      } else if (updatedShipment.removeTender) {
+        await apiRequest(
+          `${API_URL}/${savedDispatch.id}/tender`,
+          { method: 'DELETE' }
+        );
+
+        savedDispatch = await apiRequest(
+          `${API_URL}/${savedDispatch.id}`
         );
       }
 
-      return [updatedShipment, ...previous];
-    });
+      const mappedShipment = mapApiDispatch(savedDispatch);
 
-    setShowCreateForm(false);
-    setEditingShipment(null);
-    setActiveTab('Dispatches');
-    setSearch('');
+      setShipments((previous) => {
+        const existingIndex = previous.findIndex(
+          (shipment) => shipment.dbId === mappedShipment.dbId
+        );
+
+        if (existingIndex !== -1) {
+          return previous.map((shipment) =>
+            shipment.dbId === mappedShipment.dbId
+              ? mappedShipment
+              : shipment
+          );
+        }
+
+        return [mappedShipment, ...previous];
+      });
+
+      setShowCreateForm(false);
+      setEditingShipment(null);
+      setActiveTab('Dispatches');
+      setSearch('');
+    } catch (error) {
+      console.error('Unable to save dispatch:', error);
+
+      alert(
+        `Could not save dispatch: ${error.message}\n\n` +
+        'If the dispatch was created before the tender upload failed, refresh the dashboard before retrying.'
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
-  // Open delete confirmation
+  /* =========================
+     DELETE DISPATCH
+  ========================= */
+
   function openDeleteConfirmation(shipment) {
     setShipmentToDelete(shipment);
   }
 
-  // Cancel delete
   function cancelDelete() {
-    setShipmentToDelete(null);
+    if (!deleting) {
+      setShipmentToDelete(null);
+    }
   }
 
-  // Confirm and delete dispatch
-  function confirmDeleteShipment() {
-    if (!shipmentToDelete) return;
+  async function confirmDeleteShipment() {
+    if (!shipmentToDelete || deleting) return;
 
-    const deletedId = shipmentToDelete.id;
-
-    setShipments((previous) =>
-      previous.filter((shipment) => shipment.id !== deletedId)
-    );
-
-    // Close edit modal if the same dispatch is being edited
-    if (editingShipment?.id === deletedId) {
-      setShowCreateForm(false);
-      setEditingShipment(null);
+    if (!shipmentToDelete.dbId) {
+      alert('Database ID is missing. Please refresh the dashboard.');
+      return;
     }
 
-    setShipmentToDelete(null);
-    setActiveTab('Dispatches');
-    setSearch('');
+    setDeleting(true);
 
+    try {
+      await apiRequest(`${API_URL}/${shipmentToDelete.dbId}`, {
+        method: 'DELETE',
+      });
+
+      const deletedId = shipmentToDelete.id;
+
+      setShipments((previous) =>
+        previous.filter((shipment) => shipment.id !== deletedId)
+      );
+
+      if (editingShipment?.id === deletedId) {
+        setShowCreateForm(false);
+        setEditingShipment(null);
+      }
+
+      setShipmentToDelete(null);
+      setActiveTab('Dispatches');
+      setSearch('');
+    } catch (error) {
+      console.error('Unable to delete dispatch:', error);
+      alert(`Could not delete dispatch: ${error.message}`);
+    } finally {
+      setDeleting(false);
+    }
   }
+
+  /* =========================
+     DASHBOARD CONTENT
+  ========================= */
 
   function renderContent() {
     if (activeTab === 'Overview') {
@@ -733,9 +1150,17 @@ function DashboardPage({ theme, toggleTheme }) {
         <>
           <div className="dash-welcome">
             <div>
-              <span className="dash-kicker">YOUR OPERATIONS AT A GLANCE</span>
-              <h1>Good morning, Admin</h1>
-              <p>Here's what's happening across your transportation network.</p>
+              <span className="dash-kicker">
+                YOUR OPERATIONS AT A GLANCE
+              </span>
+
+              <h1>
+                Good morning, {profile?.fullName?.split(' ')[0] || 'User'}
+              </h1>
+
+              <p>
+                Here's what's happening across your transportation network.
+              </p>
             </div>
 
             <button className="primary-action" onClick={openCreateForm}>
@@ -747,11 +1172,17 @@ function DashboardPage({ theme, toggleTheme }) {
             <div className="overview-stat">
               <span className="overview-stat-icon blue">⇄</span>
               <p>Active Loads</p>
+
               <strong>
-                {shipments.filter(
-                  (s) => s.status !== 'Delivered' && s.status !== 'Cancelled'
-                ).length}
+                {
+                  shipments.filter(
+                    (s) =>
+                      s.status !== 'Delivered' &&
+                      s.status !== 'Cancelled'
+                  ).length
+                }
               </strong>
+
               <small>Current dispatch records</small>
             </div>
 
@@ -792,11 +1223,15 @@ function DashboardPage({ theme, toggleTheme }) {
               </button>
             </div>
 
-            <ShipmentTable
-              rows={shipments.slice(0, 3)}
-              onEdit={openEditForm}
-              onDelete={openDeleteConfirmation}
-            />
+            {loading ? (
+              <p className="empty-table">Loading dispatches...</p>
+            ) : (
+              <ShipmentTable
+                rows={shipments.slice(0, 3)}
+                onEdit={openEditForm}
+                onDelete={openDeleteConfirmation}
+              />
+            )}
           </section>
         </>
       );
@@ -807,9 +1242,15 @@ function DashboardPage({ theme, toggleTheme }) {
         <>
           <div className="dash-welcome">
             <div>
-              <span className="dash-kicker">TRANSPORTATION OPERATIONS</span>
+              <span className="dash-kicker">
+                TRANSPORTATION OPERATIONS
+              </span>
+
               <h1>Dispatch management</h1>
-              <p>Review and manage your shipment assignments and tenders.</p>
+
+              <p>
+                Review and manage your shipment assignments and tenders.
+              </p>
             </div>
 
             <button className="primary-action" onClick={openCreateForm}>
@@ -832,11 +1273,15 @@ function DashboardPage({ theme, toggleTheme }) {
               />
             </div>
 
-            <ShipmentTable
-              rows={filteredShipments}
-              onEdit={openEditForm}
-              onDelete={openDeleteConfirmation}
-            />
+            {loading ? (
+              <p className="empty-table">Loading dispatches...</p>
+            ) : (
+              <ShipmentTable
+                rows={filteredShipments}
+                onEdit={openEditForm}
+                onDelete={openDeleteConfirmation}
+              />
+            )}
           </section>
         </>
       );
@@ -859,20 +1304,33 @@ function DashboardPage({ theme, toggleTheme }) {
           <div className="coming-soon">
             <span>✦</span>
             <h2>{activeTab} workspace</h2>
-            <p>This module is planned for the next development stage.</p>
+            <p>
+              This module is planned for the next development stage.
+            </p>
           </div>
         </div>
       </div>
     );
   }
 
+  /* =========================
+     DASHBOARD LAYOUT
+  ========================= */
+
+  const initials = (profile?.fullName || 'User')
+    .split(' ')
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase();
+
   return (
     <div className="app-dashboard">
       <aside className="app-sidebar">
-        <a href="/" className="brand dashboard-brand-link">
+        <Link to="/" className="brand dashboard-brand-link">
           <span className="brand-mark">T</span>
           <span>Truck<span>Plan</span></span>
-        </a>
+        </Link>
 
         <div className="workspace-label">WORKSPACE</div>
 
@@ -907,12 +1365,21 @@ function DashboardPage({ theme, toggleTheme }) {
           </button>
 
           <div className="profile-card">
-            <div className="profile-avatar">AD</div>
+            <div className="profile-avatar">{initials}</div>
+
             <div>
-              <strong>Admin User</strong>
-              <small>Administrator</small>
+              <strong>{profile?.fullName || 'Loading...'}</strong>
+              <small>{profile?.email || ''}</small>
             </div>
-            <span className="profile-menu">•••</span>
+
+            <button
+              type="button"
+              className="profile-menu"
+              onClick={handleLogout}
+              title="Log out"
+            >
+              ↪
+            </button>
           </div>
         </div>
       </aside>
@@ -927,41 +1394,81 @@ function DashboardPage({ theme, toggleTheme }) {
             <span className="topbar-status">
               <i /> All systems operational
             </span>
-            <button type="button" className="theme-toggle" onClick={toggleTheme}
-              aria-label="Toggle color theme" 
-              title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+
+            <button
+              type="button"
+              className="theme-toggle"
+              onClick={toggleTheme}
+              aria-label="Toggle color theme"
             >
               {theme === 'dark' ? '☀' : '☾'}
             </button>
-            <button className="notification-button" aria-label="Notifications">
+
+            <button
+              className="notification-button"
+              aria-label="Notifications"
+            >
               ♧
             </button>
-            <div className="topbar-avatar">AD</div>
+
+            <div className="topbar-avatar">{initials}</div>
+
+            <button
+              type="button"
+              className="secondary-action"
+              onClick={handleLogout}
+            >
+              Logout
+            </button>
           </div>
         </header>
 
         <div className="app-main-content">
+          {apiError && (
+            <div className="auth-error">
+              <span>{apiError}</span>
+
+              <button
+                type="button"
+                onClick={loadShipments}
+                disabled={loading}
+              >
+                {loading ? 'Retrying...' : 'Retry'}
+              </button>
+            </div>
+          )}
+
           {renderContent()}
 
           {showCreateForm && (
             <CreateDispatchModal
               key={editingShipment?.id || 'new-dispatch'}
               initialData={editingShipment}
-              nextId={1001 + shipments.length}
+              nextId={
+                Math.max(
+                  1000,
+                  ...shipments.map(
+                    (s) => Number(s.id.replace('LD-', '')) || 0
+                  )
+                ) + 1
+              }
               onClose={() => {
-                setShowCreateForm(false);
-                setEditingShipment(null);
+                if (!saving) {
+                  setShowCreateForm(false);
+                  setEditingShipment(null);
+                }
               }}
               onSave={saveShipment}
+              saving={saving}
             />
           )}
 
-          {/* DELETE CONFIRMATION POPUP */}
           {shipmentToDelete && (
             <DeleteConfirmationModal
               shipment={shipmentToDelete}
               onCancel={cancelDelete}
               onConfirm={confirmDeleteShipment}
+              deleting={deleting}
             />
           )}
         </div>
@@ -976,7 +1483,11 @@ function DashboardPage({ theme, toggleTheme }) {
 
 function ShipmentTable({ rows, onEdit, onDelete }) {
   if (!rows.length) {
-    return <p className="empty-table">No matching dispatches found.</p>;
+    return (
+      <p className="empty-table">
+        No matching dispatches found.
+      </p>
+    );
   }
 
   return (
@@ -997,7 +1508,7 @@ function ShipmentTable({ rows, onEdit, onDelete }) {
 
         <tbody>
           {rows.map((row) => (
-            <tr key={row.id}>
+            <tr key={row.dbId ?? row.id}>
               <td className="load-id">{row.id}</td>
               <td>{row.route}</td>
               <td>{row.driver}</td>
@@ -1020,21 +1531,14 @@ function ShipmentTable({ rows, onEdit, onDelete }) {
                   <button
                     type="button"
                     className="table-view-tender"
-                    onClick={() => {
-                      if (!row.tenderFileObject) {
-                        alert(
-                          'Tender file is not available in this browser session. Please upload it again.'
-                        );
-                        return;
-                      }
-
-                      viewTenderFile(row.tenderFileObject);
-                    }}
+                    onClick={() => viewTenderFile(row)}
                   >
                     📄 View Tender
                   </button>
                 ) : (
-                  <span className="tender-missing">Not uploaded</span>
+                  <span className="tender-missing">
+                    Not uploaded
+                  </span>
                 )}
               </td>
 
@@ -1069,9 +1573,17 @@ function ShipmentTable({ rows, onEdit, onDelete }) {
    DELETE CONFIRMATION MODAL
 ========================= */
 
-function DeleteConfirmationModal({ shipment, onCancel, onConfirm }) {
+function DeleteConfirmationModal({
+  shipment,
+  onCancel,
+  onConfirm,
+  deleting,
+}) {
   return (
-    <div className="modal-overlay delete-overlay" onClick={onCancel}>
+    <div
+      className="modal-overlay delete-overlay"
+      onClick={onCancel}
+    >
       <div
         className="delete-confirm-modal"
         role="dialog"
@@ -1084,8 +1596,9 @@ function DeleteConfirmationModal({ shipment, onCancel, onConfirm }) {
         <h2 id="delete-modal-title">Delete dispatch?</h2>
 
         <p>
-          Are you sure you want to delete this dispatch? This action will
-          remove the dispatch from the current list.
+          Are you sure you want to delete this dispatch?
+          This action will permanently remove the dispatch
+          from the database.
         </p>
 
         <div className="delete-shipment-details">
@@ -1098,6 +1611,7 @@ function DeleteConfirmationModal({ shipment, onCancel, onConfirm }) {
             type="button"
             className="secondary-action"
             onClick={onCancel}
+            disabled={deleting}
           >
             Cancel
           </button>
@@ -1106,8 +1620,9 @@ function DeleteConfirmationModal({ shipment, onCancel, onConfirm }) {
             type="button"
             className="confirm-delete-btn"
             onClick={onConfirm}
+            disabled={deleting}
           >
-            Delete Dispatch
+            {deleting ? 'Deleting...' : 'Delete Dispatch'}
           </button>
         </div>
       </div>
@@ -1116,10 +1631,16 @@ function DeleteConfirmationModal({ shipment, onCancel, onConfirm }) {
 }
 
 /* =========================
-   CREATE / EDIT DISPATCH
+   CREATE / EDIT DISPATCH MODAL
 ========================= */
 
-function CreateDispatchModal({ onClose, onSave, initialData, nextId }) {
+function CreateDispatchModal({
+  onClose,
+  onSave,
+  initialData,
+  nextId,
+  saving,
+}) {
   const [formData, setFormData] = useState({
     route: initialData?.route || '',
     driver: initialData?.driver || '',
@@ -1128,7 +1649,6 @@ function CreateDispatchModal({ onClose, onSave, initialData, nextId }) {
     date: initialData?.date || '',
   });
 
-  // Keep actual File object separate from the saved filename
   const [tenderFile, setTenderFile] = useState(
     initialData?.tenderFileObject || null
   );
@@ -1137,6 +1657,7 @@ function CreateDispatchModal({ onClose, onSave, initialData, nextId }) {
     initialData?.tenderFile || ''
   );
 
+  const [removeTender, setRemoveTender] = useState(false);
   const [fileError, setFileError] = useState('');
 
   function handleChange(e) {
@@ -1157,6 +1678,7 @@ function CreateDispatchModal({ onClose, onSave, initialData, nextId }) {
       setFileError(
         'Unsupported format. Upload PDF, DOC, DOCX, JPG or PNG.'
       );
+
       e.target.value = '';
       return;
     }
@@ -1169,43 +1691,56 @@ function CreateDispatchModal({ onClose, onSave, initialData, nextId }) {
 
     setTenderFile(file);
     setExistingTender('');
+    setRemoveTender(false);
     setFileError('');
+
     e.target.value = '';
   }
 
-  function removeTender() {
+  function handleRemoveTender() {
     setTenderFile(null);
     setExistingTender('');
+    setRemoveTender(true);
     setFileError('');
 
     const fileInput = document.getElementById('tender-file-input');
-    if (fileInput) fileInput.value = '';
+
+    if (fileInput) {
+      fileInput.value = '';
+    }
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
 
     const shipment = {
+      dbId: initialData?.dbId || null,
       id: initialData?.id || `LD-${nextId}`,
       ...formData,
       tenderFile: tenderFile?.name || existingTender || '',
       tenderFileObject: tenderFile,
+      removeTender,
     };
 
-    onSave(shipment);
+    await onSave(shipment);
   }
 
   const tenderName = tenderFile?.name || existingTender;
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div
+      className="modal-overlay"
+      onClick={saving ? undefined : onClose}
+    >
       <div
         className="dispatch-modal"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="modal-header">
           <div>
-            <span className="dash-kicker">TRANSPORTATION OPERATIONS</span>
+            <span className="dash-kicker">
+              TRANSPORTATION OPERATIONS
+            </span>
 
             <h2>
               {initialData ? 'Edit dispatch' : 'Create new dispatch'}
@@ -1222,6 +1757,7 @@ function CreateDispatchModal({ onClose, onSave, initialData, nextId }) {
             type="button"
             className="modal-close"
             onClick={onClose}
+            disabled={saving}
             aria-label="Close modal"
           >
             ×
@@ -1232,6 +1768,7 @@ function CreateDispatchModal({ onClose, onSave, initialData, nextId }) {
           <div className="form-grid">
             <div className="form-group full-width">
               <label htmlFor="dispatch-route">Route *</label>
+
               <input
                 id="dispatch-route"
                 name="route"
@@ -1244,6 +1781,7 @@ function CreateDispatchModal({ onClose, onSave, initialData, nextId }) {
 
             <div className="form-group">
               <label htmlFor="dispatch-driver">Driver name *</label>
+
               <input
                 id="dispatch-driver"
                 name="driver"
@@ -1256,6 +1794,7 @@ function CreateDispatchModal({ onClose, onSave, initialData, nextId }) {
 
             <div className="form-group">
               <label htmlFor="dispatch-truck">Vehicle number *</label>
+
               <input
                 id="dispatch-truck"
                 name="truck"
@@ -1268,6 +1807,7 @@ function CreateDispatchModal({ onClose, onSave, initialData, nextId }) {
 
             <div className="form-group">
               <label htmlFor="dispatch-status">Dispatch status</label>
+
               <select
                 id="dispatch-status"
                 name="status"
@@ -1284,6 +1824,7 @@ function CreateDispatchModal({ onClose, onSave, initialData, nextId }) {
 
             <div className="form-group">
               <label htmlFor="dispatch-date">Dispatch date *</label>
+
               <input
                 id="dispatch-date"
                 type="date"
@@ -1322,6 +1863,7 @@ function CreateDispatchModal({ onClose, onSave, initialData, nextId }) {
 
                     <div className="tender-file-details">
                       <strong>{tenderName}</strong>
+
                       <small>
                         {tenderFile
                           ? formatFileSize(tenderFile.size)
@@ -1334,8 +1876,13 @@ function CreateDispatchModal({ onClose, onSave, initialData, nextId }) {
                     <button
                       type="button"
                       className="view-file-btn"
-                      disabled={!tenderFile}
-                      onClick={() => viewTenderFile(tenderFile)}
+                      disabled={!tenderFile && !initialData?.dbId}
+                      onClick={() =>
+                        viewTenderFile({
+                          dbId: initialData?.dbId,
+                          tenderFileObject: tenderFile,
+                        })
+                      }
                     >
                       View
                     </button>
@@ -1350,7 +1897,7 @@ function CreateDispatchModal({ onClose, onSave, initialData, nextId }) {
                     <button
                       type="button"
                       className="remove-file-btn"
-                      onClick={removeTender}
+                      onClick={handleRemoveTender}
                     >
                       Delete
                     </button>
@@ -1383,18 +1930,37 @@ function CreateDispatchModal({ onClose, onSave, initialData, nextId }) {
               type="button"
               className="secondary-action"
               onClick={onClose}
+              disabled={saving}
             >
               Cancel
             </button>
 
-            <button type="submit" className="primary-action">
-              {initialData ? 'Save changes' : 'Create dispatch'}
+            <button
+              type="submit"
+              className="primary-action"
+              disabled={saving}
+            >
+              {saving
+                ? 'Saving...'
+                : initialData
+                  ? 'Save changes'
+                  : 'Create dispatch'}
             </button>
           </div>
         </form>
       </div>
     </div>
   );
+}
+
+/* =========================
+   PROTECTED ROUTE
+========================= */
+
+function ProtectedRoute({ children }) {
+  return getToken()
+    ? children
+    : <Navigate to="/login" replace />;
 }
 
 /* =========================
@@ -1439,21 +2005,31 @@ export default function App() {
 
         <Route
           path="/login"
-          element={<LoginPage />}
+          element={
+            getToken()
+              ? <Navigate to="/dashboard" replace />
+              : <LoginPage />
+          }
         />
 
         <Route
           path="/register"
-          element={<RegisterPage />}
+          element={
+            getToken()
+              ? <Navigate to="/dashboard" replace />
+              : <RegisterPage />
+          }
         />
 
         <Route
           path="/dashboard"
           element={
-            <DashboardPage
-              theme={theme}
-              toggleTheme={toggleTheme}
-            />
+            <ProtectedRoute>
+              <DashboardPage
+                theme={theme}
+                toggleTheme={toggleTheme}
+              />
+            </ProtectedRoute>
           }
         />
 
