@@ -1,0 +1,16 @@
+.modal-overlay
+.dispatch-modal
+
+.form-grid
+.form-group
+
+.tender-upload
+.tender-file-card
+
+.delete-confirm-modal
+.delete-modal-actions {
+  display: flex;
+  gap: 12px;
+}
+
+/* auth styles */

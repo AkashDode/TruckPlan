@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { FiMoon, FiSun } from "react-icons/fi";
 import {
   Routes,
   Route,
@@ -124,69 +125,6 @@ async function apiRequest(url, options = {}) {
    AUTHENTICATED TENDER VIEW
 ========================= */
 
-async function viewTenderFile(shipment) {
-  if (shipment instanceof File) {
-    const localUrl = URL.createObjectURL(shipment);
-    const newWindow = window.open(localUrl, '_blank');
-
-    if (!newWindow) {
-      URL.revokeObjectURL(localUrl);
-      alert('Please allow pop-ups to view the tender document.');
-      return;
-    }
-
-    setTimeout(() => URL.revokeObjectURL(localUrl), 60000);
-    return;
-  }
-
-  if (shipment?.tenderFileObject instanceof File) {
-    viewTenderFile(shipment.tenderFileObject);
-    return;
-  }
-
-  if (!shipment?.dbId) {
-    alert('Please save the dispatch before viewing its tender.');
-    return;
-  }
-
-  try {
-    // window.open() cannot attach an Authorization header.
-    // Fetch the protected file using JWT, then open its blob URL.
-    const token = getToken();
-
-    const response = await fetch(
-      `${API_URL}/${shipment.dbId}/tender`,
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      }
-    );
-
-    if (!response.ok) {
-      throw new Error(
-        response.status === 403
-          ? 'Your session is invalid. Please log in again.'
-          : 'Unable to open the tender document.'
-      );
-    }
-
-    const blob = await response.blob();
-    const blobUrl = URL.createObjectURL(blob);
-    const newWindow = window.open(blobUrl, '_blank');
-
-    if (!newWindow) {
-      URL.revokeObjectURL(blobUrl);
-      alert('Please allow pop-ups to view the tender document.');
-      return;
-    }
-
-    setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
-  } catch (error) {
-    alert(error.message);
-  }
-}
-
 /* =========================
    DISPATCH MAPPING
 ========================= */
@@ -310,7 +248,7 @@ function Navbar({ theme, toggleTheme }) {
           onClick={toggleTheme}
           aria-label="Toggle color theme"
         >
-          {theme === 'dark' ? '☀' : '☾'}
+          {theme === 'dark' ? '🌞' : '🌙'}
         </button>
 
         {token ? (
@@ -412,6 +350,48 @@ function DashboardPreview() {
 }
 
 /* =========================
+   MOVING TRUCK HERO ANIMATION
+========================= */
+function MovingTruck() {
+  return (
+    <div className="hero-truck-scene" aria-label="Animated TruckPlan delivery truck">
+      <div className="truck-scene-label"><span /> ON THE ROAD WITH TRUCKPLAN</div>
+      <div className="truck-road-line" />
+      <div className="moving-truck" aria-hidden="true">
+        <svg viewBox="0 0 560 190" role="img" focusable="false">
+          <ellipse cx="278" cy="166" rx="246" ry="13" fill="#061126" opacity=".18" />
+          {/* Trailer */}
+          <rect x="24" y="28" width="335" height="111" rx="13" fill="#F4F7FC" stroke="#0B1730" strokeWidth="7" />
+          <path d="M39 45h305" stroke="#3478F6" strokeWidth="8" strokeLinecap="round" />
+          <path d="M42 62h300" stroke="#DCE6F5" strokeWidth="3" />
+          <rect x="48" y="78" width="125" height="42" rx="7" fill="#0B1730" />
+          <text x="110" y="105" textAnchor="middle" fontSize="25" fontWeight="800" fontFamily="Arial,sans-serif" fill="#FFFFFF">TRUCK</text>
+          <text x="190" y="104" fontSize="24" fontWeight="800" fontFamily="Arial,sans-serif" fill="#3478F6">PLAN</text>
+          <path d="M188 116h139" stroke="#16B89A" strokeWidth="6" strokeLinecap="round" />
+          {/* Tractor cab */}
+          <path d="M359 76h83l49 38v25H355V91q0-15 4-15Z" fill="#3478F6" stroke="#0B1730" strokeWidth="7" strokeLinejoin="round" />
+          <path d="M388 86h49l29 26h-78Z" fill="#BDE7F4" stroke="#0B1730" strokeWidth="5" strokeLinejoin="round" />
+          <path d="M359 126h132v13H359Z" fill="#0B1730" />
+          <rect x="474" y="119" width="13" height="10" rx="3" fill="#F4A640" />
+          <rect x="350" y="131" width="12" height="8" rx="3" fill="#16B89A" />
+          {/* Chassis */}
+          <path d="M42 140h449" stroke="#0B1730" strokeWidth="9" strokeLinecap="round" />
+          {/* Wheels */}
+          {[92, 300, 390, 461].map((x) => (
+            <g key={x} className="truck-wheel">
+              <circle cx={x} cy="146" r="24" fill="#0B1730" stroke="#F4F7FC" strokeWidth="5" />
+              <circle cx={x} cy="146" r="10" fill="#16B89A" />
+              <path d={`M${x} 130v32M${x-16} 146h32`} stroke="#F4F7FC" strokeWidth="3" strokeLinecap="round" />
+            </g>
+          ))}
+        </svg>
+      </div>
+      <div className="truck-road-caption">MOVING FREIGHT FORWARD <span>•</span> ONE MILE AT A TIME</div>
+    </div>
+  );
+}
+
+/* =========================
    HOME PAGE
 ========================= */
 
@@ -453,6 +433,8 @@ function Home() {
             <small>Dispatch. Track. Deliver.</small>
           </div>
         </div>
+
+        <MovingTruck />
 
         <div className="hero-dashboard" id="platform">
           <DashboardPreview />
@@ -900,6 +882,12 @@ function DashboardPage({ theme, toggleTheme }) {
   const [deleting, setDeleting] = useState(false);
   const [apiError, setApiError] = useState('');
 
+  // Tender preview modal state. The file URL is created only after
+  // retrieving the protected tender with the user's JWT.
+  const [tenderPreview, setTenderPreview] = useState(null);
+  const [tenderPreviewLoading, setTenderPreviewLoading] = useState(false);
+  const [tenderPreviewError, setTenderPreviewError] = useState('');
+
   const [profile, setProfile] = useState(getSavedUser());
 
   /* =========================
@@ -1141,6 +1129,93 @@ function DashboardPage({ theme, toggleTheme }) {
   }
 
   /* =========================
+     TENDER PREVIEW
+  ========================= */
+
+  async function openTenderPreview(shipment) {
+    setTenderPreviewError('');
+    setTenderPreview(null);
+    setTenderPreviewLoading(true);
+
+    try {
+      let blob;
+      const fileName = shipment?.tenderFile ||
+        shipment?.tenderFileObject?.name ||
+        'tender-document';
+
+      if (shipment?.tenderFileObject instanceof File) {
+        // Preview a newly selected file before it has been saved.
+        blob = shipment.tenderFileObject;
+      } else {
+        if (!shipment?.dbId) {
+          throw new Error('Please save the dispatch before viewing its tender.');
+        }
+
+        const token = getToken();
+        if (!token) {
+          throw new Error('Your session has expired. Please log in again.');
+        }
+
+        const response = await fetch(
+          `${API_URL}/${shipment.dbId}/tender`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
+
+        if (!response.ok) {
+          if (response.status === 401 || response.status === 403) {
+            throw new Error('Your session is invalid. Please log in again.');
+          }
+          throw new Error('Unable to load the tender document.');
+        }
+
+        blob = await response.blob();
+      }
+
+      // Some APIs return application/octet-stream. Set a useful MIME type
+      // from the filename so the browser can render supported files.
+      const extension = fileName.split('.').pop()?.toLowerCase();
+      const mimeTypes = {
+        pdf: 'application/pdf',
+        jpg: 'image/jpeg',
+        jpeg: 'image/jpeg',
+        png: 'image/png',
+        doc: 'application/msword',
+        docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      };
+      const mimeType = blob.type && blob.type !== 'application/octet-stream'
+        ? blob.type
+        : (mimeTypes[extension] || 'application/octet-stream');
+
+      const previewBlob = blob.type === mimeType
+        ? blob
+        : new Blob([blob], { type: mimeType });
+
+      const url = URL.createObjectURL(previewBlob);
+      setTenderPreview({ url, fileName, mimeType, extension });
+    } catch (error) {
+      setTenderPreviewError(error.message || 'Unable to preview tender.');
+      if (error.message?.includes('session') || error.message?.includes('Session')) {
+        clearAuth();
+        navigate('/login', { replace: true });
+      }
+    } finally {
+      setTenderPreviewLoading(false);
+    }
+  }
+
+  function closeTenderPreview() {
+    setTenderPreview((current) => {
+      if (current?.url) URL.revokeObjectURL(current.url);
+      return null;
+    });
+    setTenderPreviewError('');
+  }
+
+  /* =========================
      DASHBOARD CONTENT
   ========================= */
 
@@ -1230,6 +1305,7 @@ function DashboardPage({ theme, toggleTheme }) {
                 rows={shipments.slice(0, 3)}
                 onEdit={openEditForm}
                 onDelete={openDeleteConfirmation}
+                onViewTender={openTenderPreview}
               />
             )}
           </section>
@@ -1280,6 +1356,7 @@ function DashboardPage({ theme, toggleTheme }) {
                 rows={filteredShipments}
                 onEdit={openEditForm}
                 onDelete={openDeleteConfirmation}
+                onViewTender={openTenderPreview}
               />
             )}
           </section>
@@ -1401,8 +1478,8 @@ function DashboardPage({ theme, toggleTheme }) {
               onClick={toggleTheme}
               aria-label="Toggle color theme"
             >
-              {theme === 'dark' ? '☀' : '☾'}
-            </button>
+              {theme === 'dark' ? '🌞' : '🌙'}
+          </button>
 
             <button
               className="notification-button"
@@ -1459,7 +1536,30 @@ function DashboardPage({ theme, toggleTheme }) {
                 }
               }}
               onSave={saveShipment}
+              onViewTender={openTenderPreview}
               saving={saving}
+            />
+          )}
+
+          {tenderPreviewLoading && (
+            <div className="tender-preview-loading-overlay">
+              <div className="tender-preview-loading">Loading tender document...</div>
+            </div>
+          )}
+
+          {tenderPreviewError && (
+            <div className="tender-preview-error" role="alert">
+              <span>{tenderPreviewError}</span>
+              <button type="button" onClick={() => setTenderPreviewError('')}>
+                ×
+              </button>
+            </div>
+          )}
+
+          {tenderPreview && (
+            <TenderPreviewModal
+              file={tenderPreview}
+              onClose={closeTenderPreview}
             />
           )}
 
@@ -1481,7 +1581,7 @@ function DashboardPage({ theme, toggleTheme }) {
    SHIPMENT TABLE
 ========================= */
 
-function ShipmentTable({ rows, onEdit, onDelete }) {
+function ShipmentTable({ rows, onEdit, onDelete, onViewTender }) {
   if (!rows.length) {
     return (
       <p className="empty-table">
@@ -1531,7 +1631,7 @@ function ShipmentTable({ rows, onEdit, onDelete }) {
                   <button
                     type="button"
                     className="table-view-tender"
-                    onClick={() => viewTenderFile(row)}
+                    onClick={() => onViewTender(row)}
                   >
                     📄 View Tender
                   </button>
@@ -1639,6 +1739,7 @@ function CreateDispatchModal({
   onSave,
   initialData,
   nextId,
+  onViewTender,
   saving,
 }) {
   const [formData, setFormData] = useState({
@@ -1878,9 +1979,10 @@ function CreateDispatchModal({
                       className="view-file-btn"
                       disabled={!tenderFile && !initialData?.dbId}
                       onClick={() =>
-                        viewTenderFile({
+                        onViewTender({
                           dbId: initialData?.dbId,
                           tenderFileObject: tenderFile,
+                          tenderFile: tenderName,
                         })
                       }
                     >
@@ -1949,6 +2051,283 @@ function CreateDispatchModal({
           </div>
         </form>
       </div>
+    </div>
+  );
+}
+
+/* =========================
+   TENDER PREVIEW MODAL
+========================= */
+
+function TenderPreviewModal({ file, onClose }) {
+  const [zoom, setZoom] = useState(1);
+
+  useEffect(() => {
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') onClose();
+    }
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
+  const isPdf = file.extension === 'pdf' || file.mimeType === 'application/pdf';
+  const isImage = ['jpg', 'jpeg', 'png'].includes(file.extension) ||
+    file.mimeType.startsWith('image/');
+
+  function zoomIn() {
+    setZoom((current) => Math.min(2.5, Number((current + 0.1).toFixed(1))));
+  }
+
+  function zoomOut() {
+    setZoom((current) => Math.max(0.5, Number((current - 0.1).toFixed(1))));
+  }
+
+  function resetZoom() {
+    setZoom(1);
+  }
+
+  return (
+    <div
+      className="tender-preview-overlay"
+      onClick={onClose}
+      role="presentation"
+    >
+      <section
+        className="tender-preview-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Tender preview: ${file.fileName}`}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <header className="tender-preview-header">
+          <div className="tender-preview-title">
+            <span className="tender-preview-file-icon">📄</span>
+            <div>
+              <strong>{file.fileName}</strong>
+              <small>{isPdf ? 'PDF document' : isImage ? 'Image preview' : 'Document'}</small>
+            </div>
+          </div>
+
+          <div className="tender-preview-toolbar">
+            {(isPdf || isImage) && (
+              <>
+                <button type="button" onClick={zoomOut} disabled={zoom <= 0.5} aria-label="Zoom out">
+                  −
+                </button>
+                <span className="tender-zoom-value">{Math.round(zoom * 100)}%</span>
+                <button type="button" onClick={zoomIn} disabled={zoom >= 2.5} aria-label="Zoom in">
+                  +
+                </button>
+                <button type="button" onClick={resetZoom} className="tender-zoom-reset">
+                  Reset
+                </button>
+              </>
+            )}
+
+            <a
+              className="tender-preview-download"
+              href={file.url}
+              download={file.fileName}
+            >
+              Download
+            </a>
+
+            <button
+              type="button"
+              className="tender-preview-close"
+              onClick={onClose}
+              aria-label="Close tender preview"
+              title="Close"
+            >
+              ×
+            </button>
+          </div>
+        </header>
+
+        <div className="tender-preview-content">
+          {isPdf ? (
+            <div className="tender-pdf-viewport">
+              <iframe
+                title={file.fileName}
+                src={`${file.url}#toolbar=0&navpanes=0&scrollbar=1`}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  transform: `scale(${zoom})`,
+                  transformOrigin: 'top left',
+                }}
+              />
+            </div>
+          ) : isImage ? (
+            <div className="tender-image-viewport">
+              <img
+                src={file.url}
+                alt={file.fileName}
+                style={{ transform: `scale(${zoom})` }}
+              />
+            </div>
+          ) : (
+            <div className="tender-preview-unsupported">
+              <div className="tender-preview-unsupported-icon">DOC</div>
+              <h3>Preview is not available for this file type</h3>
+              <p>
+                Word documents can be downloaded and opened with Microsoft Word
+                or another compatible document viewer.
+              </p>
+              <a href={file.url} download={file.fileName} className="primary-action">
+                Download document
+              </a>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <style>{`
+        .tender-preview-overlay {
+          position: fixed;
+          inset: 0;
+          z-index: 3000;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 20px;
+          background: rgba(8, 15, 30, 0.78);
+          backdrop-filter: blur(5px);
+        }
+        .tender-preview-modal {
+          display: flex;
+          flex-direction: column;
+          width: min(1200px, 96vw);
+          height: min(900px, 92vh);
+          overflow: hidden;
+          border: 1px solid rgba(148, 163, 184, 0.25);
+          border-radius: 16px;
+          background: #111827;
+          color: #f8fafc;
+          box-shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
+        }
+        .tender-preview-header {
+          min-height: 66px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 16px;
+          padding: 10px 16px;
+          background: #172235;
+          border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+        }
+        .tender-preview-title, .tender-preview-toolbar {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+        }
+        .tender-preview-title { min-width: 0; }
+        .tender-preview-file-icon { font-size: 22px; }
+        .tender-preview-title div { display: flex; flex-direction: column; min-width: 0; }
+        .tender-preview-title strong {
+          max-width: 42vw;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+          font-size: 14px;
+        }
+        .tender-preview-title small { color: #9caec4; font-size: 11px; margin-top: 3px; }
+        .tender-preview-toolbar button, .tender-preview-download {
+          min-width: 34px;
+          height: 34px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          padding: 0 10px;
+          border: 1px solid #40516a;
+          border-radius: 7px;
+          background: #24344b;
+          color: #f8fafc;
+          font-size: 14px;
+          text-decoration: none;
+          cursor: pointer;
+        }
+        .tender-preview-toolbar button:disabled { opacity: .4; cursor: not-allowed; }
+        .tender-preview-toolbar .tender-zoom-reset { font-size: 12px; }
+        .tender-zoom-value { min-width: 46px; text-align: center; font-size: 12px; color: #dbeafe; }
+        .tender-preview-download { background: #2563eb; border-color: #2563eb; }
+        .tender-preview-toolbar .tender-preview-close {
+          width: 38px;
+          height: 38px;
+          margin-left: 4px;
+          border: 0;
+          background: #dc2626;
+          font-size: 27px;
+          line-height: 1;
+        }
+        .tender-preview-content { flex: 1; min-height: 0; background: #334155; }
+        .tender-pdf-viewport, .tender-image-viewport {
+          width: 100%;
+          height: 100%;
+          overflow: auto;
+          display: flex;
+          align-items: flex-start;
+          justify-content: center;
+          padding: 12px;
+          box-sizing: border-box;
+        }
+        .tender-pdf-viewport iframe {
+          display: block;
+          flex: 0 0 auto;
+          height: 100%;
+          border: 0;
+          background: white;
+        }
+        .tender-image-viewport { align-items: center; }
+        .tender-image-viewport img {
+          max-width: 100%;
+          max-height: 100%;
+          object-fit: contain;
+          transform-origin: center center;
+        }
+        .tender-preview-unsupported {
+          height: 100%;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          padding: 24px;
+          text-align: center;
+          color: #e2e8f0;
+        }
+        .tender-preview-unsupported p { max-width: 460px; color: #b8c5d6; line-height: 1.6; }
+        .tender-preview-unsupported-icon {
+          width: 64px; height: 64px; display: grid; place-items: center;
+          border-radius: 14px; background: #26364d; color: #bfdbfe;
+          font-weight: 700; margin-bottom: 14px;
+        }
+        .tender-preview-loading-overlay {
+          position: fixed; inset: 0; z-index: 2999; display: grid; place-items: center;
+          background: rgba(15, 23, 42, .55);
+        }
+        .tender-preview-loading {
+          padding: 18px 24px; border-radius: 10px; background: #172235;
+          color: white; box-shadow: 0 10px 35px rgba(0,0,0,.25);
+        }
+        .tender-preview-error {
+          position: fixed; z-index: 3001; top: 20px; right: 20px;
+          display: flex; align-items: center; gap: 14px; padding: 12px 16px;
+          border-radius: 9px; background: #7f1d1d; color: white;
+        }
+        .tender-preview-error button {
+          border: 0; background: transparent; color: white; font-size: 20px; cursor: pointer;
+        }
+        @media (max-width: 700px) {
+          .tender-preview-overlay { padding: 6px; }
+          .tender-preview-modal { width: 100%; height: 96vh; border-radius: 10px; }
+          .tender-preview-header { align-items: flex-start; flex-direction: column; }
+          .tender-preview-title strong { max-width: 85vw; }
+          .tender-preview-toolbar { width: 100%; gap: 6px; }
+          .tender-preview-toolbar button, .tender-preview-download { min-width: 30px; padding: 0 8px; }
+          .tender-preview-toolbar .tender-preview-close { margin-left: auto; }
+        }
+      `}</style>
     </div>
   );
 }

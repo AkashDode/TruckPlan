@@ -1264,9 +1264,7 @@ button {
 }
 
 .app-main-content {
-  padding: 35px;
-  max-width: 1550px;
-  margin: 0 auto;
+  padding: 28px;
 }
 
 .dash-welcome {
@@ -1315,9 +1313,9 @@ button {
 
 .overview-stats {
   display: grid;
+  width: 100%;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 17px;
-  margin-bottom: 22px;
+  gap: 20px;
 }
 
 .overview-stat {
@@ -1736,8 +1734,10 @@ button {
     gap: 12px;
   }
 
-  .app-main-content {
-    padding: 20px 13px;
+ .app-main-content {
+  padding: 28px;
+  width: 100%;
+  max-width: none;
   }
 
   .dash-welcome {
@@ -2579,19 +2579,21 @@ button {
 /* Theme toggle button */
 
 .theme-toggle {
-  width: 38px;
-  height: 38px;
-  display: inline-flex;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  cursor: pointer;
+
+  display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgba(128, 148, 175, 0.35);
-  border-radius: 9px;
-  background: transparent;
-  color: inherit;
-  font-size: 20px;
-  cursor: pointer;
-  transition: all 0.25s ease;
-  flex-shrink: 0;
+
+  background: #f8fafc;
+  color: #0f172a;
+
+  border: 1px solid #dbe3ee;
+
+  font-size: 18px;
 }
 
 .theme-toggle:hover {
@@ -2962,65 +2964,195 @@ button {
 }
 
 /* =========================================
-   DARK THEME - TENDER UPLOAD
+   TRUCKPLAN PROFESSIONAL DARK MODE
 ========================================= */
 
-.dark-theme .tender-upload {
-  background: #0b1b30;
-  border-color: #45668d;
+.dark-theme {
+  background: #071426;
+  color: #f8fafc;
 }
 
-.dark-theme .tender-upload:hover {
-  background: #142d4b;
-  border-color: #438fff;
+.dark-theme .app-dashboard {
+  background: #071426 !important;
 }
 
-.dark-theme .tender-upload strong {
-  color: #e2e8f0;
+.dark-theme .app-main {
+  background: #071426 !important;
 }
 
-.dark-theme .tender-upload small,
-.dark-theme .upload-help {
-  color: #94a3b8;
+.dark-theme .app-main-content {
+  background: #071426 !important;
 }
 
-.dark-theme .tender-file-card {
-  background: #0b1b30;
-  border-color: #354a65;
+/* TOPBAR */
+
+.dark-theme .app-topbar {
+  background: #102139 !important;
+  border-bottom: 1px solid #263951 !important;
 }
 
-.dark-theme .tender-file-details strong {
-  color: #e2e8f0;
+.dark-theme .breadcrumb {
+  color: #cbd5e1 !important;
 }
 
-.dark-theme .tender-file-details small {
-  color: #94a3b8;
+.dark-theme .breadcrumb span {
+  color: #438fff !important;
 }
 
-.dark-theme .tender-file-actions {
-  border-top-color: #354a65;
+.dark-theme .notification-button {
+  color: #f8fafc !important;
 }
 
-.dark-theme .tender-file-icon {
-  background: #19365c;
+/* SIDEBAR */
+
+.dark-theme .app-sidebar {
+  background: #081426 !important;
 }
 
-.dark-theme .view-file-btn {
-  background: #19365c;
+.dark-theme .workspace-label {
+  color: #8fa2c0 !important;
+}
+
+.dark-theme .app-side-link {
+  color: #d4dce8 !important;
+}
+
+.dark-theme .app-side-link:hover {
+  background: rgba(52,120,246,.15) !important;
+}
+
+.dark-theme .app-side-link.selected {
+  background: linear-gradient(
+    135deg,
+    #3478f6,
+    #2563eb
+  ) !important;
+
+  color: #ffffff !important;
+
+  box-shadow:
+    0 8px 25px rgba(52,120,246,.35);
+}
+
+/* WELCOME */
+
+.dark-theme .dash-kicker {
+  color: #60a5fa !important;
+}
+
+.dark-theme .dash-welcome h1 {
+  color: #ffffff !important;
+}
+
+.dark-theme .dash-welcome p {
+  color: #cbd5e1 !important;
+}
+
+/* CARDS */
+
+.dark-theme .overview-stat,
+.dark-theme .panel,
+.dark-theme .coming-soon {
+  background: #12243b !important;
+  border: 1px solid #263951 !important;
+}
+
+.dark-theme .overview-stat p {
+  color: #cbd5e1 !important;
+}
+
+.dark-theme .overview-stat strong {
+  color: #ffffff !important;
+}
+
+.dark-theme .overview-stat small {
+  color: #94a3b8 !important;
+}
+
+/* PANEL HEADERS */
+
+.dark-theme .panel-heading h2 {
+  color: white !important;
+}
+
+.dark-theme .panel-heading p {
+  color: #cbd5e1 !important;
+}
+
+/* TABLE */
+
+.dark-theme .shipment-table th {
+  background: #19324f !important;
+  color: #cbd5e1 !important;
+}
+
+.dark-theme .shipment-table td {
+  color: #f1f5f9 !important;
+  border-color: #263951 !important;
+}
+
+.dark-theme .shipment-table tr:hover td {
+  background: rgba(
+    52,
+    120,
+    246,
+    0.08
+  ) !important;
+}
+
+/* STATUS */
+
+.dark-theme .shipment-status.assigned,
+.dark-theme .shipment-status.in-transit {
+  background: rgba(52,120,246,.15);
   color: #93c5fd;
-  border-color: #315783;
 }
 
-.dark-theme .tender-file-actions .change-file-btn {
-  background: #153c32;
-  color: #86efac;
-  border-color: #28614c;
+.dark-theme .shipment-status.delivered {
+  background: rgba(22,184,154,.15);
+  color: #5eead4;
 }
 
-.dark-theme .tender-file-actions .remove-file-btn {
-  background: #421f2b;
+.dark-theme .shipment-status.pending {
+  background: rgba(244,166,64,.15);
+  color: #fbbf24;
+}
+
+.dark-theme .shipment-status.cancelled {
+  background: rgba(239,68,68,.15);
   color: #fca5a5;
-  border-color: #713344;
+}
+
+/* BUTTONS */
+
+.dark-theme .primary-action {
+  background: #3478f6 !important;
+}
+
+.dark-theme .secondary-action {
+  background: #1b304a !important;
+  color: #f8fafc !important;
+  border: 1px solid #314760 !important;
+}
+
+.dark-theme .theme-toggle {
+  background: #12243b;
+  color: #ffffff !important;
+  border: 1px solid #263951;
+}
+
+/* PROFILE */
+
+.dark-theme .profile-card {
+  background: rgba(255,255,255,.05);
+}
+
+.dark-theme .profile-card strong {
+  color: white;
+}
+
+.dark-theme .profile-card small {
+  color: #94a3b8;
 }
 
 /* =========================================
@@ -3206,7 +3338,8 @@ button {
 
 .auth-form-container {
   width: 100%;
-  max-width: 430px;
+  max-width: 520px;
+  padding: 40px
 }
 
 .auth-back-link {
@@ -3324,7 +3457,9 @@ button {
 
 @media (max-width: 800px) {
   .auth-page {
-    grid-template-columns: 1fr;
+  display: grid;
+  grid-template-columns: 45% 55%;
+  min-height: 100vh;
   }
 
   .auth-left {
@@ -3392,3 +3527,213 @@ button {
   border-radius: 4px;
 }
 
+
+
+/* ==========================================================
+   TRUCKPLAN BRAND REDESIGN — OFFICIAL COLOR SYSTEM
+   Deep Navy #0B1730 | Electric Blue #3478F6
+   Teal #16B89A | Amber #F4A640 | Soft Grey #eef3f9
+========================================================== */
+:root {
+  --tp-navy: #0B1730;
+  --tp-blue: #3478F6;
+  --tp-teal: #16B89A;
+  --tp-amber: #F4A640;
+  --tp-grey: #eef3f9;
+  --tp-white: #FFFFFF;
+  --tp-ink: #172642;
+  --tp-muted: #71809A;
+  --tp-border: #E3EAF4;
+  color: var(--tp-ink);
+  background: var(--tp-grey);
+}
+html, body, #root { min-height: 100%; }
+body { background: var(--tp-grey) !important; color: var(--tp-ink); }
+.site-theme { min-height: 100vh; background: var(--tp-grey); color: var(--tp-ink); }
+.site-theme:not(.dark-theme) { background: var(--tp-grey); color: var(--tp-ink); }
+
+/* Navigation */
+.navbar {
+  background: var(--tp-navy) !important;
+  color: var(--tp-white) !important;
+  border-bottom: 1px solid rgba(255,255,255,.12) !important;
+  box-shadow: 0 8px 28px rgba(11,23,48,.12);
+}
+.navbar .brand, .navbar .nav-links a, .navbar .login-link { color: var(--tp-white) !important; }
+.brand-mark { background: var(--tp-blue) !important; color: #fff !important; box-shadow: 0 5px 16px rgba(52,120,246,.28); }
+.brand > span:last-child > span { color: var(--tp-teal) !important; }
+.nav-links a:hover, .navbar .login-link:hover { color: var(--tp-amber) !important; }
+.theme-toggle { background: #ffffff !important;
+  color: #172642 !important;
+  border: 1px solid #dbe3ee !important;
+}
+
+
+/* Hero */
+.hero {
+  background: radial-gradient(ellipse at 82% 28%, rgba(52,120,246,.28), transparent 38%),
+              linear-gradient(120deg, #0B1730 0%, #10264B 60%, #0B1730 100%) !important;
+  color: var(--tp-white) !important;
+}
+.hero h1 span, .intro-grid h2 span, .section-heading h2 span, .cta-section h2 span { color: var(--tp-teal) !important; }
+.hero-tag { color: #BFD3FF !important; border-color: rgba(52,120,246,.55) !important; background: rgba(52,120,246,.16) !important; }
+.tag-dot, .online-dot { background: var(--tp-teal) !important; }
+.hero-description { color: #D0D9E8 !important; }
+.hero .button, .button, .primary-action, .auth-submit {
+  background: var(--tp-blue) !important;
+  color: #fff !important;
+  border-color: var(--tp-blue) !important;
+  box-shadow: 0 8px 22px rgba(52,120,246,.2);
+}
+.hero .button:hover, .button:hover, .primary-action:hover, .auth-submit:hover { background: #2467E8 !important; }
+.hero .button-outline { background: transparent !important; border: 1px solid rgba(255,255,255,.5) !important; color: #fff !important; box-shadow: none; }
+.hero .button-outline:hover { background: rgba(255,255,255,.1) !important; }
+.hero-trust small { color: #B8C7DD !important; }
+.hero-bottom { border-color: rgba(255,255,255,.18) !important; color: #AABBD4 !important; }
+
+/* Main content and cards */
+.intro-section, .features-section { background: var(--tp-grey) !important; color: var(--tp-navy) !important; }
+.intro-grid p, .feature-card p { color: var(--tp-muted) !important; }
+.feature-card, .panel, .overview-stat, .activity-card, .stat-card {
+  border: 1px solid #dfe7f1 !important;
+  box-shadow:
+    0 4px 12px rgba(15,23,42,.04),
+    0 12px 24px rgba(15,23,42,.04);
+}
+
+  /* background: #fcfdff !important;
+  background: var(--tp-white) !important;
+  color: var(--tp-ink) !important;
+  border: 1px solid var(--tp-border) !important;
+  box-shadow: 0 12px 32px rgba(11,23,48,.055) !important;
+} */
+.feature-icon { background: rgba(52,120,246,.1) !important; color: var(--tp-blue) !important; }
+.feature-card a, .text-action { color: var(--tp-blue) !important; }
+.cta-section { background: var(--tp-navy) !important; color: #fff !important; }
+.cta-section p { color: #C7D2E3 !important; }
+.footer { background: var(--tp-navy) !important; color: #D9E2F0 !important; }
+
+/* Authentication */
+.auth-page { background: var(--tp-grey) !important; }
+.auth-left { position: relative; overflow: hidden; background: radial-gradient(circle at top right,rgba(52,120,246,.25),transparent 35%),linear-gradient(135deg,#081426 0%,#0B1730 45%,#10264B 100%) !important;color: #ffffff !important;}
+.auth-right {
+  background:
+    radial-gradient(
+      circle at top right,
+      rgba(52,120,246,.08),
+      transparent 40%
+    ),
+    #eef3f9 !important;
+}
+.auth-form-container {width: 100%;max-width: 560px;padding: 42px;background: #12243b;border: 1px solid #263951;border-radius: 24px;box-shadow:0 25px 60px rgba(0,0,0,.35);}
+.auth-heading h2, .auth-field label { color: var(--tp-navy) !important; }
+.auth-field input, .form-group input, .form-group select, .table-search {
+  background: #fff !important; color: var(--tp-ink) !important; border: 1px solid #D7E0ED !important;
+}
+.auth-field input:focus, .form-group input:focus, .form-group select:focus, .table-search:focus { border-color: var(--tp-blue) !important; box-shadow: 0 0 0 3px rgba(52,120,246,.12) !important; outline: none; }
+.auth-switch a, .auth-back-link { color: var(--tp-blue) !important; }
+.auth-form-container { color: #f8fafc; }
+.auth-heading h2 { color: #fff !important; }
+.auth-heading p, .auth-switch { color: #cbd5e1 !important; }
+.auth-field label { color: #e2e8f0 !important; }
+
+/* Dashboard */
+.app-dashboard { background: #131C2E !important; }
+.app-sidebar { background: var(--tp-navy) !important; color: #fff !important; border-right: 0 !important; }
+.workspace-label { color: #8FA2C0 !important; }
+.app-side-link { color: #D5DFEF !important; }
+.app-side-link:hover { background: rgba(52,120,246,.16) !important; color: #fff !important; }
+.app-side-link.selected { background: var(--tp-blue) !important; color: #fff !important; box-shadow: 0 7px 18px rgba(52,120,246,.2); }
+.profile-card { background: rgba(255,255,255,.08) !important; border-color: rgba(255,255,255,.1) !important; color: #fff !important; }
+.profile-avatar, .topbar-avatar { background: var(--tp-teal) !important; color: var(--tp-navy) !important; }
+.app-main { background: var(--tp-grey) !important; }
+.app-topbar { background: #1D2940 !important; border-bottom: 1px solid #334155 !important; backdrop-filter: blur(10px); border-bottom: 1px solid var(--tp-border) !important; color: var(--tp-ink) !important; }
+.breadcrumb { color: var(--tp-muted) !important; }
+.breadcrumb span { color: var(--tp-blue) !important; }
+.dash-welcome h1, .panel-heading h2 { color: var(--tp-navy) !important; }
+.dash-welcome p, .panel-heading p { color: var(--tp-muted) !important; }
+.dash-kicker { color: var(--tp-blue) !important; }
+.overview-stat-icon.blue { background: rgba(52,120,246,.12) !important; color: var(--tp-blue) !important; }
+.overview-stat-icon.green { background: rgba(22,184,154,.13) !important; color: var(--tp-teal) !important; }
+.overview-stat-icon.orange { background: rgba(244,166,64,.16) !important; color: #B97812 !important; }
+.shipment-table th { background: #2A364D !important; color: #CBD5E1 !important; }
+.shipment-table td { color: var(--tp-ink) !important; border-color: var(--tp-border) !important; }
+.shipment-table tr:hover td { background: rgba(52,120,246,.08) !important;}
+.table-view-tender, .view-file-btn { color: var(--tp-blue) !important; }
+.status-badge.delivered, .shipment-status.delivered { background: rgba(22,184,154,.13) !important; color: #087E68 !important; }
+.status-badge.pending, .shipment-status.pending { background: rgba(244,166,64,.18) !important; color: #99600B !important; }
+.status-badge.in-transit, .shipment-status.in-transit, .shipment-status.assigned { background: rgba(52,120,246,.12) !important; color: #245FC6 !important; }
+.secondary-action { background: #fff !important; color: var(--tp-navy) !important; border: 1px solid var(--tp-border) !important; }
+
+/* Truck animation: cartoon tractor + trailer */
+.hero-truck-scene {
+  position: relative; z-index: 3; width: min(760px, 100%); height: 190px;
+  margin: 28px 0 8px auto; overflow: hidden; border-radius: 18px;
+  background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.025));
+  border: 1px solid rgba(255,255,255,.13);
+}
+.truck-scene-label { position: absolute; top: 13px; left: 18px; z-index: 2; color: #C6D6EE; font-size: 9px; font-weight: 800; letter-spacing: 1.7px; }
+.truck-scene-label span { display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: var(--tp-teal); box-shadow: 0 0 12px var(--tp-teal); }
+.truck-road-line { position: absolute; left: 0; right: 0; bottom: 18px; height: 3px; background: repeating-linear-gradient(90deg, rgba(255,255,255,.55) 0 28px, transparent 28px 52px); opacity: .55; }
+.moving-truck { position: absolute; left: -570px; bottom: 18px; width: 540px; height: 166px; animation: truck-drive 13s linear infinite; filter: drop-shadow(0 13px 8px rgba(0,0,0,.22)); }
+.moving-truck svg { width: 100%; height: 100%; overflow: visible; }
+.truck-wheel { transform-box: fill-box; transform-origin: center; animation: wheel-spin .7s linear infinite; }
+.truck-road-caption { position: absolute; right: 18px; bottom: 7px; color: #AFC2DD; font-size: 8px; letter-spacing: 1.4px; font-weight: 800; }
+.truck-road-caption span { color: var(--tp-amber); padding: 0 5px; }
+@keyframes truck-drive {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(calc(100vw + 1320px)); }
+}
+@keyframes wheel-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .moving-truck, .truck-wheel { animation: none !important; }
+  .moving-truck { left: 10%; }
+}
+@media (max-width: 700px) {
+  .hero-truck-scene { height: 145px; margin-top: 24px; }
+  .moving-truck { width: 420px; height: 130px; bottom: 17px; }
+  .truck-road-caption { font-size: 7px; }
+  .app-topbar { padding-left: 14px !important; padding-right: 14px !important; }
+}
+.dark-theme .dash-welcome h1,
+.dark-theme .panel-heading h2,
+.dark-theme .overview-stat strong,
+.dark-theme .fleet-progress strong {
+  color: #ffffff !important;
+}
+.overview-stat,
+.panel {
+  transition: all .25s ease;
+}
+
+.overview-stat:hover,
+.panel:hover {
+  transform: translateY(-3px);
+
+  box-shadow:
+    0 12px 28px rgba(52,120,246,.10);
+}
+.theme-toggle {
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+
+  color: #172642 !important;
+  font-size: 20px !important;
+}
+
+.theme-toggle svg {
+  width: 20px;
+  height: 20px;
+  color: inherit;
+}
+.theme-toggle i,
+.theme-toggle span {
+  color: inherit !important;
+  fill: currentColor !important;
+  stroke: currentColor !important;
+}
+
+.dark-theme .theme-toggle {
+  color: #ffffff !important;
+}

@@ -1,0 +1,13 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap');
+
+:root {
+  --tp-navy: #0B1730;
+  --tp-blue: #3478F6;
+  --tp-teal: #16B89A;
+  --tp-amber: #F4A640;
+  --tp-grey: #eef3f9;
+  --tp-white: #FFFFFF;
+  --tp-ink: #172642;
+  --tp-muted: #71809A;
+  --tp-border: #E3EAF4;
+}
