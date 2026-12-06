@@ -3,18 +3,21 @@ pipeline {
     agent any
 
     tools {
-        jdk 'Java-17'
-        maven 'Maven-3.8.4'
-        nodejs 'NodeJS-20'
+        jdk 'JDK21'
+        maven 'Maven3.8'
+        nodejs 'NodeJS-26'
     }
 
     options {
         timestamps()
         disableConcurrentBuilds()
+        skipDefaultCheckout(true)
+
         buildDiscarder(logRotator(
             numToKeepStr: '10',
             artifactNumToKeepStr: '5'
         ))
+
         timeout(time: 30, unit: 'MINUTES')
     }
 
@@ -22,10 +25,6 @@ pipeline {
         FRONTEND_DIR = '.'
         BACKEND_DIR = 'backend'
         SONAR_PROJECT_KEY = 'truckplan'
-    }
-
-    triggers {
-        // GitHub webhook is configured in the Jenkins job.
     }
 
     stages {
@@ -37,9 +36,12 @@ pipeline {
                 checkout scm
 
                 sh '''
-                    echo "Repository: TruckPlan"
-                    echo "Branch: ${BRANCH_NAME:-main}"
+                    echo "===== REPOSITORY ====="
+                    git remote -v
                     git log -1 --oneline
+
+                    echo "===== SOURCE DIRECTORY ====="
+                    ls -la
                 '''
             }
         }
@@ -67,45 +69,49 @@ pipeline {
 
         stage('Frontend Install') {
             steps {
-                echo 'Installing React frontend dependencies'
+                echo 'Installing frontend dependencies'
 
-                sh '''
-                    npm ci
-                '''
+                sh 'npm ci'
             }
         }
 
         stage('Frontend Build') {
             steps {
-                echo 'Building TruckPlan React application'
+                echo 'Building TruckPlan React frontend'
 
                 sh '''
                     npm run build
 
-                    test -f dist/index.html
+                    if [ ! -f dist/index.html ]; then
+                        echo "ERROR: Frontend build output not found"
+                        exit 1
+                    fi
 
-                    echo "Frontend build completed successfully"
+                    echo "Frontend build successful"
+                    ls -lh dist/
                 '''
             }
         }
 
         stage('Backend Test and Package') {
             steps {
+                echo 'Building TruckPlan Spring Boot backend'
+
                 dir('backend') {
-                    echo 'Testing and packaging Spring Boot backend'
-
                     sh '''
-                        mvn clean test package
-                    '''
+                        mvn clean package
 
-                    sh '''
-                        test -f target/truckplan.war
+                        if [ ! -f target/truckplan.war ]; then
+                            echo "ERROR: WAR file not generated"
+                            exit 1
+                        fi
 
                         echo "Backend WAR generated successfully"
                         ls -lh target/truckplan.war
                     '''
                 }
             }
+
             post {
                 always {
                     junit(
@@ -118,23 +124,24 @@ pipeline {
 
         stage('SonarQube Analysis') {
             steps {
-                script {
-                    withSonarQubeEnv('TruckPlan-SonarQube') {
-                        sh '''
-                            mvn -f backend/pom.xml sonar:sonar \
-                              -Dsonar.projectKey=truckplan \
-                              -Dsonar.projectName=TruckPlan \
-                              -Dsonar.sources=backend/src/main,src \
-                              -Dsonar.java.binaries=backend/target/classes \
-                              -Dsonar.exclusions=**/node_modules/**,**/dist/**,**/target/**
-                        '''
-                    }
+                echo 'Running SonarQube analysis for TruckPlan backend'
+
+                withSonarQubeEnv('TruckPlan-SonarQube') {
+                    sh '''
+                        mvn -f backend/pom.xml sonar:sonar \
+                          -Dsonar.projectKey=truckplan \
+                          -Dsonar.projectName=TruckPlan \
+                          -Dsonar.sources=src/main/java \
+                          -Dsonar.java.binaries=target/classes
+                    '''
                 }
             }
         }
 
         stage('Quality Gate') {
             steps {
+                echo 'Waiting for SonarQube Quality Gate result'
+
                 timeout(time: 5, unit: 'MINUTES') {
                     waitForQualityGate(
                         abortPipeline: true
@@ -145,19 +152,21 @@ pipeline {
 
         stage('Archive Artifacts') {
             steps {
+                echo 'Archiving TruckPlan deployment artifacts'
+
                 archiveArtifacts(
                     artifacts: 'dist/**,backend/target/truckplan.war',
                     fingerprint: true
                 )
-
-                echo 'TruckPlan artifacts archived successfully'
             }
         }
 
         stage('Deployment Readiness') {
             steps {
                 echo '''
-                TruckPlan CI pipeline completed.
+                ========================================
+                   TRUCKPLAN CI PIPELINE COMPLETED
+                ========================================
 
                 Frontend:
                 dist/
@@ -166,7 +175,8 @@ pipeline {
                 backend/target/truckplan.war
 
                 Next:
-                Deploy artifacts to private EC2.
+                Deploy artifacts to private EC2 using SSM.
+                ========================================
                 '''
             }
         }
@@ -178,7 +188,7 @@ pipeline {
         }
 
         failure {
-            echo 'FAILED: Check the Jenkins Console Output.'
+            echo 'FAILED: Check Jenkins Console Output.'
         }
 
         always {
