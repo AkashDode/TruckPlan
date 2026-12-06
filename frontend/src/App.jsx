@@ -972,7 +972,7 @@ function DashboardPage({ theme, toggleTheme }) {
 
   function handleLogout() {
     clearAuth();
-    navigate('/login', { replace: true });
+    window.location.replace('/');
   }
 
   /* =========================
