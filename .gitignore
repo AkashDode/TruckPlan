@@ -1,4 +1,41 @@
-node_modules
-dist
+cat >> .gitignore <<'EOF'
+
+# Maven build output
+**/target/
+
+# Terraform generated files
+**/.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+.terraform.lock.hcl
+
+# Frontend dependencies and build output
+node_modules/
+dist/
+
+# Environment files and secrets
 .env
-.DS_Store
+.env.*
+Keys/*.pem
+*.pem
+EOF
+# Build outputs
+**/target/
+dist/
+node_modules/
+
+# Terraform generated files
+**/.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+crash.*.log
+
+# Local secrets and private keys
+.env
+.env.*
+*.pem
+*.key
+Keys/*.pem
